@@ -1,0 +1,42 @@
+import { contextBridge, ipcRenderer } from "electron";
+import type { Settings } from "../src/shared/types.js";
+
+const tv = {
+  discover: () => ipcRenderer.invoke("tv:discover"),
+  connect: (host?: string) => ipcRenderer.invoke("tv:connect", host),
+  disconnect: () => ipcRenderer.invoke("tv:disconnect"),
+  getStatus: () => ipcRenderer.invoke("tv:getStatus"),
+  getSettings: () => ipcRenderer.invoke("tv:getSettings"),
+  saveSettings: (s: Settings) => ipcRenderer.invoke("tv:saveSettings", s),
+  forgetPairing: () => ipcRenderer.invoke("tv:forgetPairing"),
+  onStatus: (cb: (s: unknown) => void) => {
+    const h = (_e: unknown, s: unknown) => cb(s);
+    ipcRenderer.on("tv:status", h);
+    return () => ipcRenderer.removeListener("tv:status", h);
+  },
+
+  systemInfo: () => ipcRenderer.invoke("tv:systemInfo"),
+  launchPoints: () => ipcRenderer.invoke("tv:launchPoints"),
+  launch: (id: string) => ipcRenderer.invoke("tv:launch", id),
+  close: (id: string) => ipcRenderer.invoke("tv:close", id),
+  getVolume: () => ipcRenderer.invoke("tv:getVolume"),
+  setVolume: (v: number) => ipcRenderer.invoke("tv:setVolume", v),
+  volumeUp: () => ipcRenderer.invoke("tv:volumeUp"),
+  volumeDown: () => ipcRenderer.invoke("tv:volumeDown"),
+  setMute: (m: boolean) => ipcRenderer.invoke("tv:setMute", m),
+  inputs: () => ipcRenderer.invoke("tv:inputs"),
+  switchInput: (id: string) => ipcRenderer.invoke("tv:switchInput", id),
+  turnOff: () => ipcRenderer.invoke("tv:turnOff"),
+  toast: (msg: string) => ipcRenderer.invoke("tv:toast", msg),
+  foregroundApp: () => ipcRenderer.invoke("tv:foregroundApp"),
+  button: (name: string) => ipcRenderer.invoke("tv:button", name),
+  media: (op: "play" | "pause" | "stop") => ipcRenderer.invoke("tv:media", op),
+  channelUp: () => ipcRenderer.invoke("tv:channelUp"),
+  channelDown: () => ipcRenderer.invoke("tv:channelDown"),
+
+  sshConnect: (user: string, pass: string) => ipcRenderer.invoke("ssh:connect", user, pass),
+  sshExec: (cmd: string) => ipcRenderer.invoke("ssh:exec", cmd),
+};
+
+contextBridge.exposeInMainWorld("forgewebos", tv);
+export type ForgeWebOsApi = typeof tv;

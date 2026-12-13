@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-[#0a0a0a] text-neutral-200 antialiased;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.btn {
+  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-800 bg-neutral-900 text-neutral-300 transition-colors hover:border-neutral-500 hover:bg-neutral-800;
+}
+
+.inp {
+  @apply h-9 flex-1 rounded-lg border border-neutral-800 bg-neutral-900 px-3 text-sm outline-none placeholder:text-neutral-600 focus:border-neutral-600;
+}
+
+.padbtn {
+  @apply flex h-12 items-center justify-center rounded-xl border border-neutral-800 bg-neutral-900 text-neutral-300 transition-colors hover:border-neutral-500 hover:bg-neutral-800 active:bg-neutral-700;
+}
