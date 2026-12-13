@@ -50,6 +50,7 @@
       { "from": "payload", "to": "payload" }
     ],
     "mac": {
+      "identity": null,
       "category": "public.app-category.utilities",
       "target": [
         "dmg",
