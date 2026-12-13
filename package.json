@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Desktop manager for LG webOS TVs — remote, apps, privacy and debloat for rooted sets",
   "main": "dist-electron/electron/main.js",
-  "author": "huchukato",
+  "author": { "name": "huchukato", "email": "huchukato@users.noreply.github.com" },
   "license": "MIT",
   "scripts": {
     "dev": "vite",
