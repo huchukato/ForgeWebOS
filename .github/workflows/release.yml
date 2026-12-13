@@ -12,6 +12,8 @@ jobs:
       matrix:
         os: [macos-15, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v4
 
