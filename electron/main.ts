@@ -1,10 +1,14 @@
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
 import { autoUpdater } from "electron-updater";
+import { spawn, spawnSync } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { LunaClient, type LunaEvent } from "./luna.js";
 import { discoverTvs, probePort } from "./discover.js";
 import { TvSsh } from "./ssh.js";
+import { TvTelnet } from "./telnet.js";
+import { runSlopbro } from "./slopbro.js";
 import type { Settings, TvStatus } from "../src/shared/types.js";
 
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
@@ -43,6 +47,7 @@ let win: BrowserWindow | null = null;
 let settings = loadSettings();
 let luna: LunaClient | null = null;
 const ssh = new TvSsh();
+const telnet = new TvTelnet();
 
 const status: TvStatus = { state: "disconnected", ssh: { available: false, connected: false } };
 
@@ -69,12 +74,23 @@ const connectTv = async (host?: string): Promise<void> => {
   saveSettings(settings);
   luna ??= new LunaClient(pushEvent);
   luna.connect(target, settings.clientKey);
-  // Root probe in background — SSH is only there on rooted TVs.
+  // Root probe in background — SSH on :22 (hbchannel/devmode) or the
+  // loginless root telnet on :23 that SlopBro-style exploits leave open.
   probePort(target, 22).then(async (up) => {
     status.ssh = { connected: false, ...status.ssh, available: up };
     if (up && settings.sshPass) {
       try { await ssh.connect(target, settings.sshUser, settings.sshPass); status.ssh = { available: true, connected: true }; }
       catch { status.ssh = { available: true, connected: false }; }
+    }
+    pushStatus();
+  });
+  probePort(target, 23).then(async (up) => {
+    if (!up || status.ssh?.connected) return;
+    try {
+      await telnet.connect(target);
+      status.ssh = { available: true, connected: true };
+    } catch {
+      status.ssh = { available: true, connected: false };
     }
     pushStatus();
   });
@@ -115,13 +131,20 @@ app.whenReady().then(() => {
   ipcMain.handle("tv:channelUp", call((l) => l.channelUp()));
   ipcMain.handle("tv:channelDown", call((l) => l.channelDown()));
 
+  ipcMain.handle("tv:root", async () => {
+    if (!luna) throw new Error("not connected");
+    return runSlopbro(luna, settings.host, (line) => win?.webContents.send("tv:rootLog", line));
+  });
   ipcMain.handle("ssh:connect", async (_e, user: string, pass: string) => {
     settings.sshUser = user; settings.sshPass = pass; saveSettings(settings);
     await ssh.connect(settings.host, user, pass);
     status.ssh = { available: true, connected: true };
     pushStatus();
   });
-  ipcMain.handle("ssh:exec", async (_e, cmd: string) => ssh.exec(cmd));
+  ipcMain.handle("ssh:exec", async (_e, cmd: string) => {
+    try { return await ssh.exec(cmd); }
+    catch { return telnet.exec(cmd); }
+  });
 
   win = new BrowserWindow({
     width: 1180,
@@ -140,8 +163,112 @@ app.whenReady().then(() => {
   if (process.env.NODE_ENV === "development") {
     win.loadURL("http://localhost:5175");
   } else {
-    win.loadFile(path.join(__dirname, "../dist/index.html"));
-    autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+    win.loadFile(path.join(__dirname, "../../dist/index.html"));
+    autoUpdater.autoDownload = false;
+    const updLog = (m: string) => { try { fs.appendFileSync(path.join(app.getPath("userData"), "updater.log"), `${new Date().toISOString()} ${m}\n`); } catch {} };
+    autoUpdater.on("download-progress", (p) => win?.webContents.send("update:event", { type: "progress", percent: Math.round(p.percent) }));
+    autoUpdater.on("update-downloaded", (i) => { updLog(`downloaded ${i?.version}`); win?.webContents.send("update:event", { type: "downloaded" }); });
+    autoUpdater.on("error", (e) => { updLog(`error: ${e?.stack ?? e}`); win?.webContents.send("update:event", { type: "error", error: String(e?.message ?? e) }); });
+
+    const checkForUpdates = async () => {
+      try {
+        const res = await fetch("https://api.github.com/repos/huchukato/ForgeWebOS/releases/latest", {
+          headers: { "User-Agent": "ForgeWebOS" },
+        });
+        if (!res.ok) return { error: `HTTP ${res.status}` };
+        const rel = await res.json();
+        const latest = String(rel.tag_name ?? "").replace(/^v/, "");
+        const current = app.getVersion();
+        const a = latest.split(".").map(Number), b = current.split(".").map(Number);
+        const newer = (() => { for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return false; })();
+        if (!latest || !newer) return { upToDate: true, current, latest };
+        const pick = (re: RegExp) =>
+          (rel.assets ?? []).find((x: { name: string }) => re.test(x.name))?.browser_download_url;
+        const downloadUrl =
+          process.platform === "darwin" ? pick(/\.dmg$/)
+          : process.platform === "win32" ? pick(/\.exe$/)
+          : pick(/\.AppImage$/) ?? pick(/\.deb$/);
+        const zipUrl = process.platform === "darwin" ? (pick(/arm64-mac\.zip$/) ?? pick(/\.zip$/)) : undefined;
+        return {
+          upToDate: false,
+          current,
+          latest,
+          releaseUrl: rel.html_url,
+          downloadUrl,
+          zipUrl,
+          notes: String(rel.body ?? "").slice(0, 600),
+        };
+      } catch (e) {
+        return { error: String(e) };
+      }
+    };
+
+    ipcMain.handle("update:check", async () => {
+      const manual = await checkForUpdates();
+      if (!app.isPackaged || manual.upToDate || manual.error) return manual;
+      if (process.platform === "darwin") return manual.zipUrl ? { ...manual, auto: true } : manual;
+      const canAuto = process.platform !== "linux" || !!process.env.APPIMAGE;
+      if (!canAuto) return manual;
+      try {
+        const r = await autoUpdater.checkForUpdates();
+        return r ? { ...manual, auto: true } : manual;
+      } catch {
+        return manual;
+      }
+    });
+
+    ipcMain.handle("update:download", async (_e, args?: { zipUrl?: string }) => {
+      if (process.platform === "darwin") {
+        try {
+          if (!args?.zipUrl) return { ok: false, error: "no update archive" };
+          const dir = fs.mkdtempSync(path.join(os.tmpdir(), "forgewebos-update-"));
+          const zipPath = path.join(dir, "update.zip");
+          const res = await fetch(args.zipUrl, { redirect: "follow" });
+          if (!res.ok || !res.body) return { ok: false, error: `HTTP ${res.status}` };
+          const total = Number(res.headers.get("content-length")) || 0;
+          const fd = fs.openSync(zipPath, "w");
+          let got = 0;
+          const reader = res.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            fs.writeSync(fd, value);
+            got += value.length;
+            if (total) win?.webContents.send("update:event", { type: "progress", percent: Math.round((got / total) * 100) });
+          }
+          fs.closeSync(fd);
+          const ex = spawnSync("ditto", ["-x", "-k", zipPath, dir], { encoding: "utf8" });
+          fs.unlinkSync(zipPath);
+          const entries = fs.readdirSync(dir).filter((n) => n.endsWith(".app"));
+          if (ex.status !== 0 || entries.length !== 1) return { ok: false, error: ex.stderr || "extract failed" };
+          return { ok: true, newApp: path.join(dir, entries[0]) };
+        } catch (e) { return { ok: false, error: String(e) }; }
+      }
+      try { await autoUpdater.downloadUpdate(); return { ok: true }; }
+      catch (e) { return { ok: false, error: String(e) }; }
+    });
+
+    ipcMain.handle("update:install", (_e, args?: { newApp?: string }) => {
+      if (process.platform === "darwin" && args?.newApp) {
+        const target = path.resolve(path.dirname(process.execPath), "..", "..");
+        const tmp = path.dirname(args.newApp);
+        const sh = path.join(os.tmpdir(), `forgewebos-update-${process.pid}.sh`);
+        fs.writeFileSync(sh, [
+          "#!/bin/bash",
+          `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`,
+          `rm -rf "${target}"`,
+          `ditto "${args.newApp}" "${target}" && open "${target}"`,
+          `rm -rf "${tmp}" "${sh}"`,
+        ].join("\n"), { mode: 0o755 });
+        spawn("/bin/bash", [sh], { detached: true, stdio: "ignore" }).unref();
+        app.quit();
+        return;
+      }
+      autoUpdater.quitAndInstall();
+    });
+    ipcMain.on("update:open", (_e, url) => {
+      if (typeof url === "string" && url.startsWith("https://")) shell.openExternal(url);
+    });
   }
 
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: "deny" }; });

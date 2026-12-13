@@ -1,0 +1,83 @@
+name: Release builds
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install and build
+        shell: bash
+        run: |
+          npm ci
+          npm run build
+          npx electron-builder --publish never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: forgewebos-${{ matrix.os }}
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.exe
+            release/*.AppImage
+            release/*.deb
+            release/*.yml
+            !release/builder-debug.yml
+            release/*.blockmap
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: forgewebos-*
+          merge-multiple: true
+          path: dist
+
+      - name: Extract changelog
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk "/^## ${VERSION}/{f=1;next} /^## /{f=0} f" CHANGELOG.md > release_notes.md
+          [ -s release_notes.md ] || echo "(no changelog entry for ${VERSION})" > release_notes.md
+          TAG="${GITHUB_REF_NAME}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          cat >> release_notes.md <<EOF
+
+          ## Downloads
+          | Platform | File |
+          |---|---|
+          | macOS (Apple Silicon) | [\`ForgeWebOS-${VERSION}-arm64.dmg\`](${BASE}/ForgeWebOS-${VERSION}-arm64.dmg) |
+          | Windows | [\`ForgeWebOS Setup ${VERSION}.exe\`](${BASE}/ForgeWebOS-Setup-${VERSION}.exe) |
+          | Linux | [\`ForgeWebOS-${VERSION}.AppImage\`](${BASE}/ForgeWebOS-${VERSION}.AppImage) · [\`.deb\`](${BASE}/ForgeWebOS-${VERSION}-amd64.deb) |
+          EOF
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "dist/*"
+          body_path: release_notes.md
+          generate_release_notes: true

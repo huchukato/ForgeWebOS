@@ -46,7 +46,7 @@ export default function DashboardPanel({ status }: { status: TvStatus }) {
             <input
               type="range" min={0} max={volume.volumeMax ?? 100} value={volume.volume}
               onChange={(e) => { const v = +e.target.value; setVolume({ ...volume, volume: v }); api.setVolume(v); }}
-              className="flex-1 accent-[#a50034]"
+              className="flex-1 accent-[#cc5c52]"
             />
             <button onClick={() => api.volumeUp().then(refresh)} className="btn"><Plus size={14} /></button>
             <button onClick={() => api.setMute(!volume.muted).then(refresh)} className="btn">

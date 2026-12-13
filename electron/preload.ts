@@ -34,6 +34,23 @@ const tv = {
   channelUp: () => ipcRenderer.invoke("tv:channelUp"),
   channelDown: () => ipcRenderer.invoke("tv:channelDown"),
 
+  root: () => ipcRenderer.invoke("tv:root"),
+  onRootLog: (cb: (line: string) => void) => {
+    const h = (_e: unknown, line: string) => cb(line);
+    ipcRenderer.on("tv:rootLog", h);
+    return () => ipcRenderer.removeListener("tv:rootLog", h);
+  },
+
+  checkForUpdates: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: (zipUrl?: string) => ipcRenderer.invoke("update:download", { zipUrl }),
+  installUpdate: (newApp?: string) => ipcRenderer.invoke("update:install", { newApp }),
+  onUpdateEvent: (cb: (e: { type: string; percent?: number; error?: string }) => void) => {
+    const h = (_e: unknown, e: { type: string; percent?: number; error?: string }) => cb(e);
+    ipcRenderer.on("update:event", h);
+    return () => ipcRenderer.removeListener("update:event", h);
+  },
+  openExternal: (url: string) => ipcRenderer.send("update:open", url),
+
   sshConnect: (user: string, pass: string) => ipcRenderer.invoke("ssh:connect", user, pass),
   sshExec: (cmd: string) => ipcRenderer.invoke("ssh:exec", cmd),
 };

@@ -74,6 +74,11 @@ export class LunaClient {
       const { id, type } = msg;
       const payload = msg.payload ?? {};
 
+      if (type === "response" && id?.startsWith("register") && payload.pairingType) {
+        this.onEvent({ kind: "state", state: "pairing" });
+        return;
+      }
+
       if (type === "response" || type === "registered" || type === "error") {
         if (type === "registered" && payload["client-key"]) {
           this.clientKey = String(payload["client-key"]);
@@ -90,14 +95,9 @@ export class LunaClient {
           } else {
             p.resolve(payload);
           }
-        } else if (type === "error" && id === "register") {
+        } else if (type === "error" && id?.startsWith("register")) {
           this.onEvent({ kind: "state", state: "error", error: String(msg.error) });
         }
-        return;
-      }
-
-      if (id === "register" && payload.pairingType) {
-        this.onEvent({ kind: "state", state: "pairing" });
         return;
       }
     });

@@ -15,7 +15,7 @@ export default function RemotePanel() {
             <button onClick={() => api.button("UP")} className="padbtn"><ArrowUp size={18} /></button>
             <div />
             <button onClick={() => api.button("LEFT")} className="padbtn"><ArrowLeft size={18} /></button>
-            <button onClick={() => api.button("ENTER")} className="flex h-12 items-center justify-center rounded-xl border border-[#a50034] bg-[#a50034]/20 text-white hover:bg-[#a50034]/40">
+            <button onClick={() => api.button("ENTER")} className="flex h-12 items-center justify-center rounded-xl border border-[#cc5c52] bg-[#cc5c52]/20 text-white hover:bg-[#cc5c52]/40">
               <Circle size={12} fill="currentColor" />
             </button>
             <button onClick={() => api.button("RIGHT")} className="padbtn"><ArrowRight size={18} /></button>
