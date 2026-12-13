@@ -49,6 +49,7 @@
     "extraResources": [
       { "from": "payload", "to": "payload" }
     ],
+    "afterPack": "build/afterPack.js",
     "mac": {
       "identity": null,
       "category": "public.app-category.utilities",
