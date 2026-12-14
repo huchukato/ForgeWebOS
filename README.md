@@ -69,10 +69,20 @@ opened) and shows a **ROOTED** badge. All ops verified live on webOS 4.10:
 
 The rootfs is signature-verified (read-only), so every op uses bind-mounts
 over copies in `/media/internal` — zero writes to system partitions, fully
-reversible. **Bind-mounts don't survive a reboot**: re-apply after power
-cycle (auto re-apply on connect is on the roadmap).
+reversible. Ops show their **live state** (applied/inactive) with one-click
+revert, and applied ops are re-applied on every boot via Homebrew `init.d`
+hooks. Plus an **interactive root shell console** for anything the buttons
+don't cover.
 
-Plus an **interactive root shell console** for anything the buttons don't cover.
+### Glasshouse — the full TV suite, one click away
+
+[Glasshouse](https://github.com/rorygallagher2024/glasshouse) (MIT) is a
+server that runs on the rooted TV itself: a live web dashboard with privacy
+controls, debloating, a replacement home screen, screensavers, IPTV and Home
+Assistant. ForgeWebOS installs it from the upstream release with one button —
+the IPK is pushed over the root shell as a base64 bundle, no network setup —
+and embeds its dashboard right in the app (or opens it in a browser at
+`http://<tv-ip>:8080`). ForgeWebOS roots the TV; Glasshouse runs it.
 
 ### Other niceties
 
