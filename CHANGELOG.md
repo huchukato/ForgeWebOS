@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- **Glasshouse integration** — install the [Glasshouse](https://github.com/rorygallagher2024/glasshouse) server (MIT) on the rooted TV from its upstream release IPK, pushed over the root shell as a base64 bundle; embedded dashboard webview with reload, status (installed/running/version) and uninstall
+- **Privacy ops rework** — live "applied/inactive" state per op with one-click revert; ops persist across TV reboots via Homebrew `init.d` boot hooks; hosts-level ops rebuilt on a state dir (`hostsctl`) instead of appending, so no duplicate lines ever pile up
+- New op: **Stop content & diagnostics daemons** (contentminer + rdxd bind-mounts)
+- HbbTV ops merged into one card with an ads-only / kill-all dropdown
+- **TV info** — model, webOS version and serial now read via the root shell (nyx + SW information), shown on the dashboard and header
+- **Remote** — input switching via input apps (HDMI, Live TV, AV…), INFO / GUIDE / quick-settings bar; removed the pointer touchpad that could wedge the TV's input stack
+- Pairing key moved to local settings — pairing survives app reinstalls and updates
+- Telnet hardening: automatic reconnect after TV reboots, warm-up handshake, heredoc-safe command framing, per-call timeouts
+- Logo-matched blue-slate palette across the UI, new simplified icons readable at 16–64 px
+
 ## 0.1.0
 
 - Initial release
