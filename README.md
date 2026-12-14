@@ -23,6 +23,13 @@ firmware updates that would patch the exploit.
 ForgeWebOS does all of that from one window, starting from a stock TV with
 no Developer Mode and no USB stick.
 
+## Screenshots
+
+| Dashboard | Apps |
+|---|---|
+| ![Dashboard](img/screen/0001.png) | ![Apps](img/screen/0002.png) |
+| ![Remote](img/screen/0003.png) | ![Privacy & Root](img/screen/0004.png) |
+
 ## Features
 
 ### Any webOS TV — no root needed (SSAP protocol)
