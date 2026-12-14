@@ -30,13 +30,13 @@ export class TvTelnet {
     });
   }
 
-  exec(cmd: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  exec(cmd: string, timeoutMs = 30000): Promise<{ code: number; stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
       const sock = this.sock;
       if (!sock) return reject(new Error("telnet not connected"));
       const marker = `__FW${Date.now()}__`;
       let raw = Buffer.alloc(0);
-      const timer = setTimeout(() => { cleanup(); this.disconnect(); reject(new Error("exec timeout")); }, 30000);
+      const timer = setTimeout(() => { cleanup(); this.disconnect(); reject(new Error("exec timeout")); }, timeoutMs);
       const onData = (d: Buffer) => {
         raw = Buffer.concat([raw, stripIac(d)]);
         const m = raw.toString("latin1").match(new RegExp(`${marker}=(\\d+)`));
@@ -55,7 +55,7 @@ export class TvTelnet {
       sock.on("data", onData);
       sock.once("error", onErr);
       sock.once("close", onErr);
-      sock.write(`${cmd}; echo ${marker}=$?\n`);
+      sock.write(`${cmd}\necho ${marker}=$?\n`);
     });
   }
 

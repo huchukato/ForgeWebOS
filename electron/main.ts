@@ -9,6 +9,7 @@ import { discoverTvs, probePort } from "./discover.js";
 import { TvSsh } from "./ssh.js";
 import { TvTelnet } from "./telnet.js";
 import { runSlopbro } from "./slopbro.js";
+import { glasshouseStatus, installGlasshouse, openGlasshouse, uninstallGlasshouse } from "./glasshouse.js";
 import type { Settings, TvStatus } from "../src/shared/types.js";
 
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
@@ -73,7 +74,7 @@ const pushEvent = (e: LunaEvent) => {
 // Root probe — SSH on :22 (hbchannel/devmode) or the loginless root telnet
 // on :23 that SlopBro-style exploits leave open. Re-run periodically while
 // connected: telnetd can come up after the webOS services.
-const shellExec = (cmd: string) => ssh.exec(cmd).catch(() => telnet.exec(cmd).catch((e) => {
+const shellExec = (cmd: string, timeoutMs?: number) => ssh.exec(cmd, timeoutMs).catch(() => telnet.exec(cmd, timeoutMs).catch((e) => {
   status.ssh = { available: true, connected: false };
   pushStatus();
   throw e;
@@ -179,6 +180,19 @@ app.whenReady().then(() => {
     return runSlopbro(luna, settings.host, (line) => win?.webContents.send("tv:rootLog", line));
   });
   ipcMain.handle("ssh:probe", () => { probeRoots(); return true; });
+  ipcMain.handle("gh:status", async () => {
+    if (!status.ssh?.connected) throw new Error("root channel not connected");
+    return glasshouseStatus(shellExec);
+  });
+  ipcMain.handle("gh:install", async () => {
+    if (!status.ssh?.connected) throw new Error("root channel not connected");
+    return installGlasshouse(settings.host, shellExec, (line) => win?.webContents.send("tv:ghLog", line));
+  });
+  ipcMain.handle("gh:open", () => { if (!settings.host) throw new Error("not connected"); openGlasshouse(settings.host); return true; });
+  ipcMain.handle("gh:uninstall", async () => {
+    if (!status.ssh?.connected) throw new Error("root channel not connected");
+    return uninstallGlasshouse(shellExec, (line) => win?.webContents.send("tv:ghLog", line));
+  });
   ipcMain.handle("ops:applied", () => settings.appliedOps ?? []);
   ipcMain.handle("ops:mark", (_e, id: string, on: boolean) => {
     const s = new Set(settings.appliedOps ?? []);
@@ -206,6 +220,7 @@ app.whenReady().then(() => {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
+      webviewTag: true,
     },
   });
 

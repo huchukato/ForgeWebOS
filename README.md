@@ -114,5 +114,8 @@ and publishes a GitHub release when a `v*` tag is pushed:
 - ForgeWebOS: GPL-3.0
 - [SlopBro](https://github.com/throwaway96/slopbro) payload files under
   `payload/slopbro/` are AGPL-3.0 — © throwaway96, see `payload/slopbro/COPYING`
+- [Glasshouse](https://github.com/rorygallagher2024/glasshouse) (MIT) — © rorygallagher2024 —
+  installed from its upstream release IPK; the telnet bundle install follows upstream's
+  `deploy.sh`. Domain and service lists for the privacy ops draw on its research
 - Thanks to [webosbrew](https://rootmy.tv) (RootMy.TV crew) for the exploit
   research, Homebrew Channel, and the ecosystem that makes this possible

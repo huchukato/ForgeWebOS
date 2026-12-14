@@ -53,6 +53,15 @@ const tv = {
 
   sshConnect: (user: string, pass: string) => ipcRenderer.invoke("ssh:connect", user, pass),
   probeRoot: () => ipcRenderer.invoke("ssh:probe"),
+  ghStatus: () => ipcRenderer.invoke("gh:status"),
+  ghInstall: () => ipcRenderer.invoke("gh:install"),
+  ghOpen: () => ipcRenderer.invoke("gh:open"),
+  ghUninstall: () => ipcRenderer.invoke("gh:uninstall"),
+  onGhLog: (h: (line: string) => void) => {
+    const l = (_e: unknown, line: string) => h(line);
+    ipcRenderer.on("tv:ghLog", l);
+    return () => ipcRenderer.removeListener("tv:ghLog", l);
+  },
   opsApplied: () => ipcRenderer.invoke("ops:applied"),
   opsMark: (id: string, on: boolean) => ipcRenderer.invoke("ops:mark", id, on),
   sshExec: (cmd: string) => ipcRenderer.invoke("ssh:exec", cmd),

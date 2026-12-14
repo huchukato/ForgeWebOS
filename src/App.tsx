@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Gauge, LayoutDashboard, MonitorSmartphone, Power,
   Search, Settings2, ShieldCheck, SquareStack, Wifi, X,
+  Boxes,
 } from "lucide-react";
 import clsx from "clsx";
 import type { DiscoveredTv, TvStatus } from "./shared/types";
@@ -9,11 +10,12 @@ import DashboardPanel from "./components/DashboardPanel";
 import AppsPanel from "./components/AppsPanel";
 import RemotePanel from "./components/RemotePanel";
 import PrivacyPanel from "./components/PrivacyPanel";
+import GlasshousePanel from "./components/GlasshousePanel";
 import SettingsPanel from "./components/SettingsPanel";
 
 const api = window.forgewebos;
 
-type PanelId = "dashboard" | "apps" | "remote" | "privacy" | "settings";
+type PanelId = "dashboard" | "apps" | "remote" | "privacy" | "glasshouse" | "settings";
 
 interface UpdateInfo {
   upToDate?: boolean; error?: string; current?: string; latest?: string;
@@ -26,6 +28,7 @@ const NAV: { id: PanelId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "apps", label: "Apps", icon: SquareStack },
   { id: "remote", label: "Remote", icon: MonitorSmartphone },
   { id: "privacy", label: "Privacy & Root", icon: ShieldCheck },
+  { id: "glasshouse", label: "Glasshouse", icon: Boxes },
   { id: "settings", label: "Settings", icon: Settings2 },
 ];
 
@@ -163,6 +166,7 @@ export default function App() {
             {panel === "apps" && <AppsPanel />}
             {panel === "remote" && <RemotePanel />}
             {panel === "privacy" && <PrivacyPanel status={status} />}
+            {panel === "glasshouse" && <GlasshousePanel status={status} host={host} />}
             {panel === "settings" && <SettingsPanel status={status} />}
           </main>
         </div>

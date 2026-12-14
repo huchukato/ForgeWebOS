@@ -32,7 +32,7 @@ export class TvSsh {
     });
   }
 
-  exec(cmd: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  exec(cmd: string, _timeoutMs = 30000): Promise<{ code: number; stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
       if (!this.conn) return reject(new Error("ssh not connected"));
       this.conn.exec(cmd, (err, stream) => {

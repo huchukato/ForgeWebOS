@@ -35,7 +35,7 @@ const payloadDir = () =>
     : path.join(__dirname, "..", "..", "payload", "slopbro");
 
 // A connected UDP socket tells us which local IP would reach the TV — no packet is sent.
-const localIpFor = (remote: string): Promise<string> =>
+export const localIpFor = (remote: string): Promise<string> =>
   new Promise((resolve, reject) => {
     const s = dgram.createSocket("udp4");
     s.once("error", reject);
