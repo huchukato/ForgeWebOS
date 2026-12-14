@@ -58,7 +58,7 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800/60 bg-[#0a0a0a]/70 pl-20 pr-4 backdrop-blur-xl [app-region:drag]">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-800/60 bg-[#0d1620]/70 pl-20 pr-4 backdrop-blur-xl [app-region:drag]">
         <span className="font-semibold tracking-tight">Forge<span className="text-[#cc5c52]">WebOS</span></span>
         <div className="flex-1" />
         <div className="flex items-center gap-2 [app-region:no-drag]">

@@ -59,6 +59,10 @@ const pushStatus = (patch: Partial<TvStatus> = {}) => {
 const pushEvent = (e: LunaEvent) => {
   if (e.kind === "state") {
     pushStatus({ state: e.state === "error" ? "error" : e.state, error: e.error });
+    if (e.state === "connected" && luna) {
+      luna.getSystemInfo().then((i) => pushStatus({ info: i as TvStatus["info"] })).catch(() => {});
+      probeRoots();
+    }
   } else if (e.kind === "paired") {
     settings.clientKey = e.clientKey;
     saveSettings(settings);
@@ -67,15 +71,12 @@ const pushEvent = (e: LunaEvent) => {
   }
 };
 
-const connectTv = async (host?: string): Promise<void> => {
-  const target = host ?? settings.host;
-  if (!target) throw new Error("no host configured");
-  settings.host = target;
-  saveSettings(settings);
-  luna ??= new LunaClient(pushEvent);
-  luna.connect(target, settings.clientKey);
-  // Root probe in background — SSH on :22 (hbchannel/devmode) or the
-  // loginless root telnet on :23 that SlopBro-style exploits leave open.
+// Root probe — SSH on :22 (hbchannel/devmode) or the loginless root telnet
+// on :23 that SlopBro-style exploits leave open. Re-run periodically while
+// connected: telnetd can come up after the webOS services.
+const probeRoots = () => {
+  const target = settings.host;
+  if (!target || status.state !== "connected") return;
   probePort(target, 22).then(async (up) => {
     status.ssh = { connected: false, ...status.ssh, available: up };
     if (up && settings.sshPass) {
@@ -94,6 +95,17 @@ const connectTv = async (host?: string): Promise<void> => {
     }
     pushStatus();
   });
+};
+setInterval(() => { if (status.state === "connected" && !status.ssh?.connected) probeRoots(); }, 15000);
+
+const connectTv = async (host?: string): Promise<void> => {
+  const target = host ?? settings.host;
+  if (!target) throw new Error("no host configured");
+  settings.host = target;
+  saveSettings(settings);
+  luna ??= new LunaClient(pushEvent);
+  luna.connect(target, settings.clientKey);
+  probeRoots();
 };
 
 const call = <T extends unknown[]>(fn: (l: LunaClient, ...a: T) => Promise<unknown>) =>
@@ -151,7 +163,7 @@ app.whenReady().then(() => {
     height: 780,
     minWidth: 900,
     minHeight: 560,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#0d1620",
     titleBarStyle: "hiddenInset",
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
