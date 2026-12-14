@@ -37,9 +37,8 @@ const loadSettings = (): Settings => {
   return s;
 };
 const saveSettings = (s: Settings) => {
-  if (s.clientKey) writeSecret("clientKey", s.clientKey);
   if (s.sshPass) writeSecret("sshPass", s.sshPass);
-  const copy = { ...s, clientKey: "", sshPass: "" };
+  const copy = { ...s, sshPass: "" };
   fs.writeFileSync(SETTINGS_PATH, JSON.stringify(copy, null, 2));
 };
 
