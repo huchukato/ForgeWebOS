@@ -9,15 +9,27 @@ const api = window.forgewebos;
 // Rootfs is read-only (verity) — edits go through bind-mounts of writable
 // copies in /media/internal (userspace-only, fully reversible via umount).
 // Bind-mounts don't survive a reboot — re-apply after power cycle.
-const H = "/media/internal/forgehosts";
-const hosts = (entries: string) =>
-  `[ -f ${H} ] || cp /etc/hosts ${H}; printf '${entries}' >> ${H} && mount -o bind ${H} /etc/hosts`;
-const unhosts = (pattern: string) =>
-  `[ -f ${H} ] && sed -i '/${pattern}/d' ${H} && umount /etc/hosts 2>/dev/null; mount -o bind ${H} /etc/hosts 2>/dev/null; echo undone`;
+const HC = "/media/internal/forgewebos/hostsctl";
+const hostsSet = (id: string, names: string) => `${HC} set ${id} "${names}"`;
+const hostsUnset = (id: string) => `${HC} unset ${id}`;
+const HOSTSCTL = `#!/bin/sh
+D=/media/internal/forgewebos/hosts.d
+B=/media/internal/forgewebos/hosts.base
+H=/media/internal/forgehosts
+mkdir -p $D
+[ -f $B ] || { while umount /etc/hosts 2>/dev/null; do :; done; cp /etc/hosts $B; }
+rebuild() { { cat $B; for f in $D/*; do [ -f "$f" ] && cat "$f"; done; } > $H.new && cat $H.new > $H; rm -f $H.new; while umount /etc/hosts 2>/dev/null; do :; done; mount -o bind $H /etc/hosts; }
+case "$1" in
+set) rm -f $D/$2; for h in $3; do echo "127.0.0.1 $h" >> $D/$2; done; rebuild ;;
+unset) rm -f $D/$2; rebuild ;;
+esac`;
+const installHostsctl = `mkdir -p /media/internal/forgewebos && cat > ${HC} <<'EOF'
+${HOSTSCTL}
+EOF
+chmod +x ${HC}`;
 
 interface Op { id: string; group?: string; label: string; desc: string; cmd: string; check: string; undo: string }
 
-const HBBTV_PAT = "smartclip.net\\|redbutton.de\\|hbbtv.mediaset.net\\|tivuon.tv\\|la7.it";
 const INIT_DIR = "/var/lib/webosbrew/init.d";
 const persistCmd = (op: Op, on: boolean) => on
   ? `printf '#!/bin/sh\\n%s\\n' '${`${op.undo}; ${op.cmd}`.replace(/'/g, "'\\''")}' > ${INIT_DIR}/50-forgewebos-${op.id} && chmod +x ${INIT_DIR}/50-forgewebos-${op.id}`
@@ -33,6 +45,14 @@ const OPS: Op[] = [
     undo: "umount /usr/sbin/uploadd /usr/sbin/remotelogger 2>/dev/null; echo undone",
   },
   {
+    id: "content",
+    label: "Stop content & diagnostics daemons",
+    desc: "Stops contentminer (on-screen content scanning for ad profiling) and rdxd (remote diagnostics logger)",
+    cmd: "mount -o bind /bin/true /usr/sbin/contentminer && mount -o bind /bin/true /usr/sbin/rdxd && killall contentminer rdxd 2>/dev/null; echo 'content & diagnostics stopped'",
+    check: "cmp -s /usr/sbin/contentminer /bin/true && cmp -s /usr/sbin/rdxd /bin/true",
+    undo: "umount /usr/sbin/contentminer /usr/sbin/rdxd 2>/dev/null; echo undone",
+  },
+  {
     id: "liveplus",
     label: "Disable Live Plus (ACR)",
     desc: "Turns off on-screen content recognition in webOS settings",
@@ -44,35 +64,35 @@ const OPS: Op[] = [
     id: "updates",
     label: "Block firmware updates",
     desc: "Hosts-level block of LG OTA domains — keeps the exploit unpatched",
-    cmd: hosts("127.0.0.1 snu.lge.com\\n127.0.0.1 nsu.lge.com\\n127.0.0.1 su.lge.com\\n127.0.0.1 check.lgtviot.com\\n127.0.0.1 update.lge.com\\n") + " && grep -c 'lge' /etc/hosts",
+    cmd: `${hostsSet("updates", "snu.lge.com nsu.lge.com su.lge.com check.lgtviot.com update.lge.com")} && grep -c 'lge' /etc/hosts`,
     check: "grep -q 'snu.lge.com' /etc/hosts",
-    undo: unhosts("snu.lge.com\\|nsu.lge.com\\|su.lge.com\\|check.lgtviot.com\\|update.lge.com"),
+    undo: hostsUnset("updates"),
   },
   {
     id: "hbbtv-ads",
     group: "hbbtv",
     label: "Block HbbTV ads only",
     desc: "Kills the smartclip/redbutton ad layer that injects overlay banners — broadcaster HbbTV apps keep working",
-    cmd: `${unhosts(HBBTV_PAT)}; ` + hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n") + " && grep -c 'smartclip\\|redbutton' /etc/hosts",
+    cmd: `${hostsUnset("hbbtv-all")}; ${hostsSet("hbbtv-ads", "scheduler.hbbtv.smartclip.net stats.hbbtv.smartclip.net cdn.hbbtv.smartclip.net hbbtv-track.redbutton.de")} && grep -c 'smartclip\\|redbutton' /etc/hosts`,
     check: "grep -q 'smartclip.net' /etc/hosts && ! grep -q 'hbbtv.mediaset.net' /etc/hosts",
-    undo: unhosts(HBBTV_PAT),
+    undo: `${hostsUnset("hbbtv-ads")}; ${hostsUnset("hbbtv-all")}`,
   },
   {
     id: "hbbtv-all",
     group: "hbbtv",
     label: "Kill all HbbTV overlays",
     desc: "Blocks the whole broadcaster overlay apps too (Mediaset, tivùon, La7) — no interactive TV content at all",
-    cmd: `${unhosts(HBBTV_PAT)}; ` + hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n127.0.0.1 hbbtv.mediaset.net\\n127.0.0.1 tivuon.tv\\n127.0.0.1 www.tivuon.tv\\n127.0.0.1 ht.la7.it\\n") + " && grep -c 'hbbtv\\|tivuon\\|la7' /etc/hosts",
+    cmd: `${hostsUnset("hbbtv-ads")}; ${hostsSet("hbbtv-all", "scheduler.hbbtv.smartclip.net stats.hbbtv.smartclip.net cdn.hbbtv.smartclip.net hbbtv-track.redbutton.de hbbtv.mediaset.net tivuon.tv www.tivuon.tv ht.la7.it")} && grep -c 'hbbtv\\|tivuon\\|la7' /etc/hosts`,
     check: "grep -q 'hbbtv.mediaset.net' /etc/hosts",
-    undo: unhosts(HBBTV_PAT),
+    undo: `${hostsUnset("hbbtv-ads")}; ${hostsUnset("hbbtv-all")}`,
   },
   {
     id: "ads",
     label: "Block LG ad domains",
     desc: "Hosts-level block of ad/telemetry endpoints (home ads, banners, tracking)",
-    cmd: hosts("127.0.0.1 ad.lgappstv.com\\n127.0.0.1 ib.lgappstv.com\\n127.0.0.1 us.info.lgsmartad.com\\n127.0.0.1 ngfts.lge.com\\n127.0.0.1 sts.lge.com\\n") + " && grep -c 'lgappstv\\|lge' /etc/hosts",
+    cmd: `${hostsSet("ads", "ad.lgappstv.com ib.lgappstv.com us.info.lgsmartad.com ngfts.lge.com sts.lge.com")} && grep -c 'lgappstv\\|lge' /etc/hosts`,
     check: "grep -q 'ad.lgappstv.com' /etc/hosts",
-    undo: unhosts("lgappstv.com\\|lgsmartad.com\\|ngfts.lge.com\\|sts.lge.com"),
+    undo: hostsUnset("ads"),
   },
 ];
 
@@ -103,7 +123,8 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
       do {
         const retry = pending.current > 0 ? pending.current : 0;
         pending.current = 0;
-        if (retry) await new Promise((r) => setTimeout(r, 2000));
+        if (retry) await new Promise((r) => setTimeout(r, 16000));
+        await api.sshExec(installHostsctl).catch(() => {});
         const saved: string[] = await api.opsApplied().catch(() => []);
         let failed = false;
         for (const op of OPS) {
@@ -117,6 +138,7 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
             if (r.code === 0) await api.sshExec(persistCmd(op, true)).catch(() => {});
           } catch {
             failed = true;
+            api.probeRoot().catch(() => {});
             setApplied((a) => ({ ...a, [op.id]: undefined }));
           }
         }
@@ -153,6 +175,7 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
   const run = async (id: string, c: string, thenCheck = true) => {
     setOut((o) => ({ ...o, [id]: "…" }));
     try {
+      await api.sshExec(installHostsctl).catch(() => {});
       const r = await api.sshExec(c);
       setOut((o) => ({ ...o, [id]: `exit ${r.code}${r.stderr ? ` — ${r.stderr.slice(0, 200)}` : ""}` }));
       if (thenCheck) {
