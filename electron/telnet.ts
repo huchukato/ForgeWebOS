@@ -17,10 +17,15 @@ export class TvTelnet {
   private sock: net.Socket | null = null;
 
   connect(host: string): Promise<void> {
+    this.disconnect();
     return new Promise((resolve, reject) => {
       const sock = net.createConnection({ host, port: 23 });
       const timer = setTimeout(() => { sock.destroy(); reject(new Error("telnet timeout")); }, 8000);
-      sock.once("data", () => { clearTimeout(timer); this.sock = sock; resolve(); });
+      sock.once("data", () => {
+        clearTimeout(timer);
+        this.sock = sock;
+        this.exec("true").then(() => resolve(), (e) => { this.disconnect(); reject(e); });
+      });
       sock.once("error", (e) => { clearTimeout(timer); reject(e); });
     });
   }
@@ -31,7 +36,7 @@ export class TvTelnet {
       if (!sock) return reject(new Error("telnet not connected"));
       const marker = `__FW${Date.now()}__`;
       let raw = Buffer.alloc(0);
-      const timer = setTimeout(() => { cleanup(); reject(new Error("exec timeout")); }, 30000);
+      const timer = setTimeout(() => { cleanup(); this.disconnect(); reject(new Error("exec timeout")); }, 30000);
       const onData = (d: Buffer) => {
         raw = Buffer.concat([raw, stripIac(d)]);
         const m = raw.toString("latin1").match(new RegExp(`${marker}=(\\d+)`));

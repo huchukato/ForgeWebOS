@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, FlaskConical, KeyRound, RefreshCw, TerminalSquare } from "lucide-react";
 import type { TvStatus } from "../shared/types";
 
@@ -15,7 +15,13 @@ const hosts = (entries: string) =>
 const unhosts = (pattern: string) =>
   `[ -f ${H} ] && sed -i '/${pattern}/d' ${H} && umount /etc/hosts 2>/dev/null; mount -o bind ${H} /etc/hosts 2>/dev/null; echo undone`;
 
-interface Op { id: string; label: string; desc: string; cmd: string; check: string; undo: string }
+interface Op { id: string; group?: string; label: string; desc: string; cmd: string; check: string; undo: string }
+
+const HBBTV_PAT = "smartclip.net\\|redbutton.de\\|hbbtv.mediaset.net\\|tivuon.tv\\|la7.it";
+const INIT_DIR = "/var/lib/webosbrew/init.d";
+const persistCmd = (op: Op, on: boolean) => on
+  ? `printf '#!/bin/sh\\n%s\\n' '${`${op.undo}; ${op.cmd}`.replace(/'/g, "'\\''")}' > ${INIT_DIR}/50-forgewebos-${op.id} && chmod +x ${INIT_DIR}/50-forgewebos-${op.id}`
+  : `rm -f ${INIT_DIR}/50-forgewebos-${op.id}`;
 
 const OPS: Op[] = [
   {
@@ -23,7 +29,7 @@ const OPS: Op[] = [
     label: "Kill telemetry daemons",
     desc: "Stops uploadd + remotelogger — LG's data collection uploaders",
     cmd: "mount -o bind /bin/true /usr/sbin/uploadd && mount -o bind /bin/true /usr/sbin/remotelogger && killall uploadd remotelogger 2>/dev/null; sleep 1; ps aux | grep -E 'uploadd|remotelog' | grep -v grep || echo 'telemetry dead'",
-    check: "mount | grep -q 'bin/true on /usr/sbin/uploadd'",
+    check: "cmp -s /usr/sbin/uploadd /bin/true",
     undo: "umount /usr/sbin/uploadd /usr/sbin/remotelogger 2>/dev/null; echo undone",
   },
   {
@@ -31,7 +37,7 @@ const OPS: Op[] = [
     label: "Disable Live Plus (ACR)",
     desc: "Turns off on-screen content recognition in webOS settings",
     cmd: "luna-send -n 1 'luna://com.webos.settingsservice/setSystemSettings' '{\"category\":\"option\",\"settings\":{\"livePlus\":\"off\"}}'",
-    check: "luna-send -n 1 'luna://com.webos.settingsservice/getSystemSettings' '{\"category\":\"option\",\"key\":[\"livePlus\"]}' | grep -q '\"livePlus\":\"off\"'",
+    check: "luna-send -n 1 'luna://com.webos.settingsservice/getSystemSettings' '{\"category\":\"option\",\"keys\":[\"livePlus\"]}' | grep -q '\"livePlus\":\"off\"'",
     undo: "luna-send -n 1 'luna://com.webos.settingsservice/setSystemSettings' '{\"category\":\"option\",\"settings\":{\"livePlus\":\"on\"}}'",
   },
   {
@@ -44,19 +50,21 @@ const OPS: Op[] = [
   },
   {
     id: "hbbtv-ads",
+    group: "hbbtv",
     label: "Block HbbTV ads only",
     desc: "Kills the smartclip/redbutton ad layer that injects overlay banners — broadcaster HbbTV apps keep working",
-    cmd: hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n") + " && grep -c 'smartclip\\|redbutton' /etc/hosts",
-    check: "grep -q 'smartclip.net' /etc/hosts",
-    undo: unhosts("smartclip.net\\|redbutton.de"),
+    cmd: `${unhosts(HBBTV_PAT)}; ` + hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n") + " && grep -c 'smartclip\\|redbutton' /etc/hosts",
+    check: "grep -q 'smartclip.net' /etc/hosts && ! grep -q 'hbbtv.mediaset.net' /etc/hosts",
+    undo: unhosts(HBBTV_PAT),
   },
   {
     id: "hbbtv-all",
+    group: "hbbtv",
     label: "Kill all HbbTV overlays",
     desc: "Blocks the whole broadcaster overlay apps too (Mediaset, tivùon, La7) — no interactive TV content at all",
-    cmd: hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n127.0.0.1 hbbtv.mediaset.net\\n127.0.0.1 tivuon.tv\\n127.0.0.1 www.tivuon.tv\\n127.0.0.1 ht.la7.it\\n") + " && grep -c 'hbbtv\\|tivuon\\|la7' /etc/hosts",
+    cmd: `${unhosts(HBBTV_PAT)}; ` + hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n127.0.0.1 hbbtv.mediaset.net\\n127.0.0.1 tivuon.tv\\n127.0.0.1 www.tivuon.tv\\n127.0.0.1 ht.la7.it\\n") + " && grep -c 'hbbtv\\|tivuon\\|la7' /etc/hosts",
     check: "grep -q 'hbbtv.mediaset.net' /etc/hosts",
-    undo: unhosts("hbbtv.mediaset.net\\|tivuon.tv\\|la7.it"),
+    undo: unhosts(HBBTV_PAT),
   },
   {
     id: "ads",
@@ -76,24 +84,46 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
   const [rootLog, setRootLog] = useState<string[]>([]);
   const [rooting, setRooting] = useState(false);
   const [applied, setApplied] = useState<Record<string, boolean | undefined>>({});
+  const [modes, setModes] = useState<Record<string, string>>({});
+  const pickOf = (op: Op) => {
+    const members = OPS.filter((o) => o.group === op.group);
+    return members.find((o) => applied[o.id]) ?? members.find((o) => o.id === modes[op.group!]) ?? members[0];
+  };
   const [refreshing, setRefreshing] = useState(false);
   const rooted = !!status.ssh?.connected;
 
   useEffect(() => api.onRootLog((line) => setRootLog((l) => [...l, line])), []);
 
+  const checking = useRef(false);
+  const pending = useRef(0);
   const checkAll = async () => {
-    const saved: string[] = await api.opsApplied().catch(() => []);
-    for (const op of OPS) {
-      try {
-        let r = await api.sshExec(op.check);
-        if (r.code !== 0 && saved.includes(op.id)) {
-          await api.sshExec(op.cmd);
-          r = await api.sshExec(op.check);
+    if (checking.current) { pending.current = Math.max(pending.current, 1); return; }
+    checking.current = true;
+    try {
+      do {
+        const retry = pending.current > 0 ? pending.current : 0;
+        pending.current = 0;
+        if (retry) await new Promise((r) => setTimeout(r, 2000));
+        const saved: string[] = await api.opsApplied().catch(() => []);
+        let failed = false;
+        for (const op of OPS) {
+          try {
+            let r = await api.sshExec(op.check);
+            if (r.code !== 0 && saved.includes(op.id)) {
+              await api.sshExec(`${op.undo}; ${op.cmd}`);
+              r = await api.sshExec(op.check);
+            }
+            setApplied((a) => ({ ...a, [op.id]: r.code === 0 }));
+            if (r.code === 0) await api.sshExec(persistCmd(op, true)).catch(() => {});
+          } catch {
+            failed = true;
+            setApplied((a) => ({ ...a, [op.id]: undefined }));
+          }
         }
-        setApplied((a) => ({ ...a, [op.id]: r.code === 0 }));
-      } catch {
-        setApplied((a) => ({ ...a, [op.id]: undefined }));
-      }
+        if (failed && retry < 2) pending.current = retry + 1;
+      } while (pending.current > 0);
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -131,6 +161,12 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
           const chk = await api.sshExec(op.check);
           setApplied((a) => ({ ...a, [id]: chk.code === 0 }));
           api.opsMark(id, chk.code === 0).catch(() => {});
+          api.sshExec(persistCmd(op, chk.code === 0)).catch(() => {});
+          OPS.filter((x) => x.group && x.group === op.group && x.id !== id).forEach((x) => {
+            setApplied((a) => ({ ...a, [x.id]: false }));
+            api.opsMark(x.id, false).catch(() => {});
+            api.sshExec(persistCmd(x, false)).catch(() => {});
+          });
         }
       }
     } catch (e) {
@@ -215,8 +251,10 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
               </button>
             </div>
             <p className="text-[11px] text-neutral-600">Ops apply via bind-mounts — they last until TV reboot. Green = live right now.</p>
-            {OPS.map((op) => (
-              <div key={op.id} className="flex items-center gap-3 rounded-xl border border-neutral-800 p-3">
+            {OPS.filter((op) => !op.group || op.id === OPS.find((m) => m.group === op.group)?.id).map((first) => {
+              const op = first.group ? pickOf(first) : first;
+              return (
+              <div key={first.id} className="flex items-center gap-3 rounded-xl border border-neutral-800 p-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     {op.label}
@@ -232,6 +270,18 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
                     )}
                   </div>
                   <div className="text-xs text-neutral-500">{op.desc}</div>
+                  {first.group && (
+                    <select
+                      value={op.id}
+                      disabled={!!applied[op.id]}
+                      onChange={(e) => setModes((m) => ({ ...m, [first.group!]: e.target.value }))}
+                      className="mt-2 rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-300 outline-none disabled:opacity-50 [&>option]:bg-neutral-900"
+                    >
+                      {OPS.filter((m) => m.group === first.group).map((m) => (
+                        <option key={m.id} value={m.id}>{m.label}</option>
+                      ))}
+                    </select>
+                  )}
                   {out[op.id] && <div className="mt-1 font-mono text-[11px] text-neutral-500">{out[op.id]}</div>}
                 </div>
                 {applied[op.id] ? (
@@ -244,7 +294,8 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
           </section>
 
           <section className="rounded-xl border border-neutral-800 p-4">

@@ -73,7 +73,11 @@ const pushEvent = (e: LunaEvent) => {
 // Root probe — SSH on :22 (hbchannel/devmode) or the loginless root telnet
 // on :23 that SlopBro-style exploits leave open. Re-run periodically while
 // connected: telnetd can come up after the webOS services.
-const shellExec = (cmd: string) => ssh.exec(cmd).catch(() => telnet.exec(cmd));
+const shellExec = (cmd: string) => ssh.exec(cmd).catch(() => telnet.exec(cmd).catch((e) => {
+  status.ssh = { available: true, connected: false };
+  pushStatus();
+  throw e;
+}));
 
 const fetchInfo = async () => {
   const si = (await luna?.getSystemInfo().catch(() => ({}))) as Record<string, unknown>;
@@ -189,10 +193,7 @@ app.whenReady().then(() => {
     status.ssh = { available: true, connected: true };
     pushStatus();
   });
-  ipcMain.handle("ssh:exec", async (_e, cmd: string) => {
-    try { return await ssh.exec(cmd); }
-    catch { return telnet.exec(cmd); }
-  });
+  ipcMain.handle("ssh:exec", (_e, cmd: string) => shellExec(cmd));
 
   win = new BrowserWindow({
     width: 1180,
