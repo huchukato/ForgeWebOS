@@ -82,9 +82,14 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
   useEffect(() => api.onRootLog((line) => setRootLog((l) => [...l, line])), []);
 
   const checkAll = async () => {
+    const saved: string[] = await api.opsApplied().catch(() => []);
     for (const op of OPS) {
       try {
-        const r = await api.sshExec(op.check);
+        let r = await api.sshExec(op.check);
+        if (r.code !== 0 && saved.includes(op.id)) {
+          await api.sshExec(op.cmd);
+          r = await api.sshExec(op.check);
+        }
         setApplied((a) => ({ ...a, [op.id]: r.code === 0 }));
       } catch {
         setApplied((a) => ({ ...a, [op.id]: undefined }));
@@ -125,6 +130,7 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
         if (op) {
           const chk = await api.sshExec(op.check);
           setApplied((a) => ({ ...a, [id]: chk.code === 0 }));
+          api.opsMark(id, chk.code === 0).catch(() => {});
         }
       }
     } catch (e) {
@@ -217,6 +223,11 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
                     {applied[op.id] === true && (
                       <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
                         <Check size={10} /> applied
+                      </span>
+                    )}
+                    {applied[op.id] === false && (
+                      <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
+                        inactive
                       </span>
                     )}
                   </div>

@@ -56,4 +56,5 @@ export interface Settings {
   clientKey: string; // SSAP pairing key
   sshUser: string;
   sshPass: string;
+  appliedOps: string[]; // privacy op ids to re-apply after TV reboot
 }

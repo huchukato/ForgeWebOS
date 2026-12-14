@@ -156,9 +156,6 @@ export class LunaClient {
   getSystemInfo() {
     return this.request("ssap://system/getSystemInfo");
   }
-  getSwInfo() {
-    return this.request("ssap://com.webos.service.update/getCurrentSWInformation");
-  }
   getLaunchPoints() {
     return this.request<{ launchPoints: Array<Record<string, unknown>> }>(
       "ssap://com.webos.applicationManager/listLaunchPoints",
@@ -233,17 +230,5 @@ export class LunaClient {
 
   async sendButton(name: string): Promise<void> {
     (await this.ensureInput()).send(`type:button\nname:${name}\n\n`);
-  }
-
-  async mouseMove(dx: number, dy: number): Promise<void> {
-    (await this.ensureInput()).send(`type:move\n${dx}\n${dy}\n\n`);
-  }
-
-  async mouseClick(): Promise<void> {
-    (await this.ensureInput()).send("type:click\n\n");
-  }
-
-  async mouseScroll(dx: number, dy: number): Promise<void> {
-    (await this.ensureInput()).send(`type:scroll\n${dx}\n${dy}\n\n`);
   }
 }

@@ -1,55 +1,39 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp,
-  Circle, Home, ListVideo, Minus, MousePointer2, Pause, Play, Plus, Settings, Square, Undo2, Volume2, VolumeX,
+  Circle, Home, ListVideo, Minus, Pause, Play, Plus, Settings, Square, Undo2, Volume2, VolumeX,
 } from "lucide-react";
-import clsx from "clsx";
-
 const api = window.forgewebos;
 
-interface InputDev { id: string; label: string; port: number; connected: boolean }
+interface InputDev { id: string; label: string }
+
+const INPUTS = [
+  { id: "com.webos.app.livetv", label: "Live TV" },
+  { id: "com.webos.app.hdmi1", label: "HDMI 1" },
+  { id: "com.webos.app.hdmi2", label: "HDMI 2" },
+  { id: "com.webos.app.hdmi3", label: "HDMI 3" },
+  { id: "com.webos.app.hdmi4", label: "HDMI 4" },
+  { id: "com.webos.app.av", label: "AV" },
+  { id: "com.webos.app.component", label: "Component" },
+  { id: "com.webos.app.rgb", label: "PC (RGB)" },
+];
 
 export default function RemotePanel() {
-  const [mouseMode, setMouseMode] = useState(false);
-  const [inputs, setInputs] = useState<InputDev[]>([]);
-
-  useEffect(() => {
-    api.inputs().then((r) =>
-      setInputs((r?.devices ?? []).map((d: Record<string, unknown>) => ({
-        id: String(d.id), label: String(d.label ?? d.id), port: Number(d.port ?? 0), connected: !!d.connected,
-      }))),
-    ).catch(() => {});
-  }, []);
-  const acc = useRef({ dx: 0, dy: 0, t: 0 });
-  const onMove = (e: React.PointerEvent) => {
-    acc.current.dx += e.movementX;
-    acc.current.dy += e.movementY;
-    const now = performance.now();
-    if (now - acc.current.t < 30) return;
-    acc.current.t = now;
-    const { dx, dy } = acc.current;
-    acc.current.dx = 0; acc.current.dy = 0;
-    if (dx || dy) api.mouseMove(Math.round(dx * 3.5), Math.round(dy * 3.5)).catch(() => {});
-  };
-  const onWheel = (e: React.WheelEvent) => {
-    const dx = Math.max(-4, Math.min(4, Math.round(e.deltaX / 40)));
-    const dy = Math.max(-4, Math.min(4, Math.round(e.deltaY / 40)));
-    if (dx || dy) api.mouseScroll(dx, dy).catch(() => {});
-  };
+  const [inputs] = useState<InputDev[]>(INPUTS);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center gap-2">
         <div className="flex flex-1 items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2">
           <ListVideo size={14} className="shrink-0 text-neutral-500" />
           <select
-            onChange={(e) => e.target.value && api.switchInput(e.target.value)}
+            onChange={(e) => e.target.value && api.launch(e.target.value).catch(() => {})}
             defaultValue=""
             className="w-full bg-transparent text-sm text-neutral-200 outline-none [&>option]:bg-neutral-900"
           >
             <option value="" disabled>Ingressi…</option>
             {inputs.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.label}{i.connected ? "" : " (disconnected)"}
+                {i.label}
               </option>
             ))}
           </select>
@@ -121,37 +105,6 @@ export default function RemotePanel() {
         </section>
       </div>
 
-      <section className="rounded-xl border border-neutral-800 p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-medium"><MousePointer2 size={15} /> Touchpad</h2>
-          <button
-            onClick={() => setMouseMode((m) => !m)}
-            className={clsx(
-              "rounded-lg px-3 py-1 text-xs font-medium transition-colors",
-              mouseMode
-                ? "bg-[#cc5c52] text-white hover:bg-[#e06b52]"
-                : "border border-neutral-700 text-neutral-400 hover:bg-neutral-800",
-            )}
-          >
-            {mouseMode ? "Pointer mode ON — click to exit" : "Enable pointer mode"}
-          </button>
-        </div>
-        <div
-          onPointerMove={mouseMode ? onMove : undefined}
-          onPointerDown={mouseMode ? (e) => e.button === 0 && api.mouseClick().catch(() => {}) : undefined}
-          onWheel={mouseMode ? onWheel : undefined}
-          className={clsx(
-            "flex h-40 touch-none select-none items-center justify-center rounded-xl border text-xs transition-colors",
-            mouseMode
-              ? "cursor-crosshair border-[#cc5c52]/60 bg-[#111b27] text-neutral-400"
-              : "border-dashed border-neutral-700 bg-neutral-900/60 text-neutral-600",
-          )}
-        >
-          {mouseMode
-            ? "active — moving steers the TV pointer · click to click · wheel to scroll"
-            : "enable pointer mode above — the TV won't react until you do"}
-        </div>
-      </section>
     </div>
   );
 }

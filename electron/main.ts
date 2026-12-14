@@ -14,7 +14,7 @@ import type { Settings, TvStatus } from "../src/shared/types.js";
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
 const SECRETS_PATH = path.join(app.getPath("userData"), "secrets.json");
 
-const DEFAULT_SETTINGS: Settings = { host: "", clientKey: "", sshUser: "root", sshPass: "" };
+const DEFAULT_SETTINGS: Settings = { host: "", clientKey: "", sshUser: "root", sshPass: "", appliedOps: [] };
 
 const readSecrets = (): Record<string, string> => {
   try { return JSON.parse(fs.readFileSync(SECRETS_PATH, "utf8")); } catch { return {}; }
@@ -59,14 +59,7 @@ const pushEvent = (e: LunaEvent) => {
   if (e.kind === "state") {
     pushStatus({ state: e.state === "error" ? "error" : e.state, error: e.error });
     if (e.state === "connected" && luna) {
-      Promise.all([luna.getSystemInfo(), luna.getSwInfo()]).then(([si, sw]) => {
-        const s = si as Record<string, unknown>, w = sw as Record<string, unknown>;
-        pushStatus({ info: {
-          modelName: s.modelName as string | undefined,
-          version: w.major_ver && w.minor_ver ? `${w.major_ver}.${w.minor_ver}` : undefined,
-          serialNumber: w.serialNumber as string | undefined,
-        } });
-      }).catch(() => {});
+      fetchInfo();
       probeRoots();
     }
   } else if (e.kind === "paired") {
@@ -80,13 +73,40 @@ const pushEvent = (e: LunaEvent) => {
 // Root probe — SSH on :22 (hbchannel/devmode) or the loginless root telnet
 // on :23 that SlopBro-style exploits leave open. Re-run periodically while
 // connected: telnetd can come up after the webOS services.
+const shellExec = (cmd: string) => ssh.exec(cmd).catch(() => telnet.exec(cmd));
+
+const fetchInfo = async () => {
+  const si = (await luna?.getSystemInfo().catch(() => ({}))) as Record<string, unknown>;
+  let w: Record<string, unknown> = {};
+  if (status.ssh?.connected) {
+    const grab = async (cmd: string, key: string) => {
+      const r = await shellExec(cmd).catch(() => null);
+      const out = r?.stdout ?? "";
+      for (const m of out.matchAll(/\{[^{}]*\}|\{[\s\S]*?\n\}/g)) {
+        try { const j = JSON.parse(m[0]); if (key in j) return j; } catch { /* next candidate */ }
+      }
+      return {};
+    };
+    const sw = await grab(`luna-send -n 1 'luna://com.webos.service.update/getCurrentSWInformation' '{}'`, "returnValue");
+    const nyx = await grab(`cat /var/run/nyx/device_info.json`, "serial_number");
+    w = { ...sw, serialNumber: nyx.serial_number, modelName: nyx.product_id };
+  }
+  const ver = String(w.product_name ?? "").replace(/^webOSTV\s*/i, "")
+    || (w.major_ver && w.minor_ver ? `${w.major_ver}.${w.minor_ver}` : undefined);
+  pushStatus({ info: {
+    modelName: (si.modelName ?? w.modelName) as string | undefined,
+    version: ver,
+    serialNumber: w.serialNumber as string | undefined,
+  } });
+};
+
 const probeRoots = () => {
   const target = settings.host;
   if (!target || status.state !== "connected") return;
   probePort(target, 22).then(async (up) => {
     status.ssh = { connected: false, ...status.ssh, available: up };
     if (up && settings.sshPass) {
-      try { await ssh.connect(target, settings.sshUser, settings.sshPass); status.ssh = { available: true, connected: true }; }
+      try { await ssh.connect(target, settings.sshUser, settings.sshPass); status.ssh = { available: true, connected: true }; fetchInfo(); }
       catch { status.ssh = { available: true, connected: false }; }
     }
     pushStatus();
@@ -96,6 +116,7 @@ const probeRoots = () => {
     try {
       await telnet.connect(target);
       status.ssh = { available: true, connected: true };
+      fetchInfo();
     } catch {
       status.ssh = { available: true, connected: false };
     }
@@ -148,15 +169,20 @@ app.whenReady().then(() => {
     op === "play" ? l.mediaPlay() : op === "pause" ? l.mediaPause() : l.mediaStop()));
   ipcMain.handle("tv:channelUp", call((l) => l.channelUp()));
   ipcMain.handle("tv:channelDown", call((l) => l.channelDown()));
-  ipcMain.handle("tv:mouseMove", call((l, dx: number, dy: number) => l.mouseMove(dx, dy)));
-  ipcMain.handle("tv:mouseClick", call((l) => l.mouseClick()));
-  ipcMain.handle("tv:mouseScroll", call((l, dx: number, dy: number) => l.mouseScroll(dx, dy)));
 
   ipcMain.handle("tv:root", async () => {
     if (!luna) throw new Error("not connected");
     return runSlopbro(luna, settings.host, (line) => win?.webContents.send("tv:rootLog", line));
   });
   ipcMain.handle("ssh:probe", () => { probeRoots(); return true; });
+  ipcMain.handle("ops:applied", () => settings.appliedOps ?? []);
+  ipcMain.handle("ops:mark", (_e, id: string, on: boolean) => {
+    const s = new Set(settings.appliedOps ?? []);
+    if (on) s.add(id); else s.delete(id);
+    settings.appliedOps = [...s];
+    saveSettings(settings);
+    return true;
+  });
   ipcMain.handle("ssh:connect", async (_e, user: string, pass: string) => {
     settings.sshUser = user; settings.sshPass = pass; saveSettings(settings);
     await ssh.connect(settings.host, user, pass);

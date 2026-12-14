@@ -51,12 +51,10 @@ const tv = {
   },
   openExternal: (url: string) => ipcRenderer.send("update:open", url),
 
-  mouseMove: (dx: number, dy: number) => ipcRenderer.invoke("tv:mouseMove", dx, dy),
-  mouseClick: () => ipcRenderer.invoke("tv:mouseClick"),
-  mouseScroll: (dx: number, dy: number) => ipcRenderer.invoke("tv:mouseScroll", dx, dy),
-
   sshConnect: (user: string, pass: string) => ipcRenderer.invoke("ssh:connect", user, pass),
   probeRoot: () => ipcRenderer.invoke("ssh:probe"),
+  opsApplied: () => ipcRenderer.invoke("ops:applied"),
+  opsMark: (id: string, on: boolean) => ipcRenderer.invoke("ops:mark", id, on),
   sshExec: (cmd: string) => ipcRenderer.invoke("ssh:exec", cmd),
 };
 
