@@ -1,11 +1,28 @@
+import { useRef } from "react";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp,
-  Circle, Home, Minus, Pause, Play, Plus, Square, Undo2, Volume2, VolumeX,
+  Circle, Home, Minus, MousePointer2, Pause, Play, Plus, Square, Undo2, Volume2, VolumeX,
 } from "lucide-react";
 
 const api = window.forgewebos;
 
 export default function RemotePanel() {
+  const acc = useRef({ dx: 0, dy: 0, t: 0 });
+  const onMove = (e: React.PointerEvent) => {
+    acc.current.dx += e.movementX;
+    acc.current.dy += e.movementY;
+    const now = performance.now();
+    if (now - acc.current.t < 30) return;
+    acc.current.t = now;
+    const { dx, dy } = acc.current;
+    acc.current.dx = 0; acc.current.dy = 0;
+    if (dx || dy) api.mouseMove(dx * 2, dy * 2).catch(() => {});
+  };
+  const onWheel = (e: React.WheelEvent) => {
+    const dx = Math.max(-4, Math.min(4, Math.round(e.deltaX / 40)));
+    const dy = Math.max(-4, Math.min(4, Math.round(e.deltaY / 40)));
+    if (dx || dy) api.mouseScroll(dx, dy).catch(() => {});
+  };
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -52,6 +69,18 @@ export default function RemotePanel() {
           </div>
         </section>
       </div>
+
+      <section className="rounded-xl border border-neutral-800 p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-medium"><MousePointer2 size={15} /> Touchpad</h2>
+        <div
+          onPointerMove={onMove}
+          onPointerDown={(e) => e.button === 0 && api.mouseClick().catch(() => {})}
+          onWheel={onWheel}
+          className="flex h-40 cursor-crosshair touch-none select-none items-center justify-center rounded-xl border border-dashed border-neutral-700 bg-neutral-900/60 text-xs text-neutral-600 transition-colors hover:border-[#cc5c52]/50 hover:bg-[#111b27]"
+        >
+          move the mouse here — the TV pointer follows · click to click · wheel to scroll
+        </div>
+      </section>
     </div>
   );
 }

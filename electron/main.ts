@@ -60,7 +60,14 @@ const pushEvent = (e: LunaEvent) => {
   if (e.kind === "state") {
     pushStatus({ state: e.state === "error" ? "error" : e.state, error: e.error });
     if (e.state === "connected" && luna) {
-      luna.getSystemInfo().then((i) => pushStatus({ info: i as TvStatus["info"] })).catch(() => {});
+      Promise.all([luna.getSystemInfo(), luna.getSwInfo()]).then(([si, sw]) => {
+        const s = si as Record<string, unknown>, w = sw as Record<string, unknown>;
+        pushStatus({ info: {
+          modelName: s.modelName as string | undefined,
+          version: w.major_ver && w.minor_ver ? `${w.major_ver}.${w.minor_ver}` : undefined,
+          serialNumber: w.serialNumber as string | undefined,
+        } });
+      }).catch(() => {});
       probeRoots();
     }
   } else if (e.kind === "paired") {
@@ -142,11 +149,15 @@ app.whenReady().then(() => {
     op === "play" ? l.mediaPlay() : op === "pause" ? l.mediaPause() : l.mediaStop()));
   ipcMain.handle("tv:channelUp", call((l) => l.channelUp()));
   ipcMain.handle("tv:channelDown", call((l) => l.channelDown()));
+  ipcMain.handle("tv:mouseMove", call((l, dx: number, dy: number) => l.mouseMove(dx, dy)));
+  ipcMain.handle("tv:mouseClick", call((l) => l.mouseClick()));
+  ipcMain.handle("tv:mouseScroll", call((l, dx: number, dy: number) => l.mouseScroll(dx, dy)));
 
   ipcMain.handle("tv:root", async () => {
     if (!luna) throw new Error("not connected");
     return runSlopbro(luna, settings.host, (line) => win?.webContents.send("tv:rootLog", line));
   });
+  ipcMain.handle("ssh:probe", () => { probeRoots(); return true; });
   ipcMain.handle("ssh:connect", async (_e, user: string, pass: string) => {
     settings.sshUser = user; settings.sshPass = pass; saveSettings(settings);
     await ssh.connect(settings.host, user, pass);

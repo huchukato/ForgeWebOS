@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FlaskConical, KeyRound, TerminalSquare } from "lucide-react";
+import { Check, FlaskConical, KeyRound, RefreshCw, TerminalSquare } from "lucide-react";
 import type { TvStatus } from "../shared/types";
 
 const api = window.forgewebos;
@@ -8,47 +8,63 @@ const api = window.forgewebos;
 // per-model service names may differ — always test on the bench TV first.
 // Rootfs is read-only (verity) — edits go through bind-mounts of writable
 // copies in /media/internal (userspace-only, fully reversible via umount).
+// Bind-mounts don't survive a reboot — re-apply after power cycle.
 const H = "/media/internal/forgehosts";
 const hosts = (entries: string) =>
   `[ -f ${H} ] || cp /etc/hosts ${H}; printf '${entries}' >> ${H} && mount -o bind ${H} /etc/hosts`;
+const unhosts = (pattern: string) =>
+  `[ -f ${H} ] && sed -i '/${pattern}/d' ${H} && umount /etc/hosts 2>/dev/null; mount -o bind ${H} /etc/hosts 2>/dev/null; echo undone`;
 
-const OPS: { id: string; label: string; desc: string; cmd: string; undo?: string }[] = [
+interface Op { id: string; label: string; desc: string; cmd: string; check: string; undo: string }
+
+const OPS: Op[] = [
   {
     id: "telemetry",
     label: "Kill telemetry daemons",
-    desc: "Stops uploadd + remotelogger — LG's data collection uploaders (reversible until reboot)",
+    desc: "Stops uploadd + remotelogger — LG's data collection uploaders",
     cmd: "mount -o bind /bin/true /usr/sbin/uploadd && mount -o bind /bin/true /usr/sbin/remotelogger && killall uploadd remotelogger 2>/dev/null; sleep 1; ps aux | grep -E 'uploadd|remotelog' | grep -v grep || echo 'telemetry dead'",
-    undo: "umount /usr/sbin/uploadd /usr/sbin/remotelogger",
+    check: "mount | grep -q 'bin/true on /usr/sbin/uploadd'",
+    undo: "umount /usr/sbin/uploadd /usr/sbin/remotelogger 2>/dev/null; echo undone",
   },
   {
     id: "liveplus",
     label: "Disable Live Plus (ACR)",
     desc: "Turns off on-screen content recognition in webOS settings",
     cmd: "luna-send -n 1 'luna://com.webos.settingsservice/setSystemSettings' '{\"category\":\"option\",\"settings\":{\"livePlus\":\"off\"}}'",
+    check: "luna-send -n 1 'luna://com.webos.settingsservice/getSystemSettings' '{\"category\":\"option\",\"key\":[\"livePlus\"]}' | grep -q '\"livePlus\":\"off\"'",
+    undo: "luna-send -n 1 'luna://com.webos.settingsservice/setSystemSettings' '{\"category\":\"option\",\"settings\":{\"livePlus\":\"on\"}}'",
   },
   {
     id: "updates",
     label: "Block firmware updates",
-    desc: "Hosts-level block of LG OTA domains — keeps the exploit unpatched (until reboot)",
+    desc: "Hosts-level block of LG OTA domains — keeps the exploit unpatched",
     cmd: hosts("127.0.0.1 snu.lge.com\\n127.0.0.1 nsu.lge.com\\n127.0.0.1 su.lge.com\\n127.0.0.1 check.lgtviot.com\\n127.0.0.1 update.lge.com\\n") + " && grep -c 'lge' /etc/hosts",
+    check: "grep -q 'snu.lge.com' /etc/hosts",
+    undo: unhosts("snu.lge.com\\|nsu.lge.com\\|su.lge.com\\|check.lgtviot.com\\|update.lge.com"),
   },
   {
     id: "hbbtv-ads",
     label: "Block HbbTV ads only",
     desc: "Kills the smartclip/redbutton ad layer that injects overlay banners — broadcaster HbbTV apps keep working",
     cmd: hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n") + " && grep -c 'smartclip\\|redbutton' /etc/hosts",
+    check: "grep -q 'smartclip.net' /etc/hosts",
+    undo: unhosts("smartclip.net\\|redbutton.de"),
   },
   {
     id: "hbbtv-all",
     label: "Kill all HbbTV overlays",
     desc: "Blocks the whole broadcaster overlay apps too (Mediaset, tivùon, La7) — no interactive TV content at all",
     cmd: hosts("127.0.0.1 scheduler.hbbtv.smartclip.net\\n127.0.0.1 stats.hbbtv.smartclip.net\\n127.0.0.1 cdn.hbbtv.smartclip.net\\n127.0.0.1 hbbtv-track.redbutton.de\\n127.0.0.1 hbbtv.mediaset.net\\n127.0.0.1 tivuon.tv\\n127.0.0.1 www.tivuon.tv\\n127.0.0.1 ht.la7.it\\n") + " && grep -c 'hbbtv\\|tivuon\\|la7' /etc/hosts",
+    check: "grep -q 'hbbtv.mediaset.net' /etc/hosts",
+    undo: unhosts("hbbtv.mediaset.net\\|tivuon.tv\\|la7.it"),
   },
   {
     id: "ads",
     label: "Block LG ad domains",
     desc: "Hosts-level block of ad/telemetry endpoints (home ads, banners, tracking)",
     cmd: hosts("127.0.0.1 ad.lgappstv.com\\n127.0.0.1 ib.lgappstv.com\\n127.0.0.1 us.info.lgsmartad.com\\n127.0.0.1 ngfts.lge.com\\n127.0.0.1 sts.lge.com\\n") + " && grep -c 'lgappstv\\|lge' /etc/hosts",
+    check: "grep -q 'ad.lgappstv.com' /etc/hosts",
+    undo: unhosts("lgappstv.com\\|lgsmartad.com\\|ngfts.lge.com\\|sts.lge.com"),
   },
 ];
 
@@ -59,9 +75,32 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
   const [cmd, setCmd] = useState("");
   const [rootLog, setRootLog] = useState<string[]>([]);
   const [rooting, setRooting] = useState(false);
+  const [applied, setApplied] = useState<Record<string, boolean | undefined>>({});
+  const [refreshing, setRefreshing] = useState(false);
   const rooted = !!status.ssh?.connected;
 
   useEffect(() => api.onRootLog((line) => setRootLog((l) => [...l, line])), []);
+
+  const checkAll = async () => {
+    for (const op of OPS) {
+      try {
+        const r = await api.sshExec(op.check);
+        setApplied((a) => ({ ...a, [op.id]: r.code === 0 }));
+      } catch {
+        setApplied((a) => ({ ...a, [op.id]: undefined }));
+      }
+    }
+  };
+
+  useEffect(() => { if (rooted) checkAll(); }, [rooted]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    api.probeRoot();
+    await new Promise((r) => setTimeout(r, 1200));
+    if (status.ssh?.connected) await checkAll();
+    setRefreshing(false);
+  };
 
   const startRoot = async () => {
     setRooting(true);
@@ -76,11 +115,18 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
     }
   };
 
-  const run = async (id: string, c: string) => {
+  const run = async (id: string, c: string, thenCheck = true) => {
     setOut((o) => ({ ...o, [id]: "…" }));
     try {
       const r = await api.sshExec(c);
       setOut((o) => ({ ...o, [id]: `exit ${r.code}${r.stderr ? ` — ${r.stderr.slice(0, 200)}` : ""}` }));
+      if (thenCheck) {
+        const op = OPS.find((x) => x.id === id);
+        if (op) {
+          const chk = await api.sshExec(op.check);
+          setApplied((a) => ({ ...a, [id]: chk.code === 0 }));
+        }
+      }
     } catch (e) {
       setOut((o) => ({ ...o, [id]: String(e) }));
     }
@@ -110,6 +156,14 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
               className="rounded-lg bg-[#cc5c52] px-4 py-2 text-sm font-medium text-white hover:bg-[#e06b52] disabled:opacity-40"
             >
               {rooting ? "Rooting…" : "Root my TV"}
+            </button>
+            <button
+              onClick={refresh}
+              disabled={refreshing || status.state !== "connected"}
+              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-800 disabled:opacity-40"
+              title="Re-probe SSH/telnet root channel"
+            >
+              <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} /> Probe root
             </button>
             {status.state !== "connected" && <span className="text-xs text-neutral-500">connect to the TV first</span>}
           </div>
@@ -143,16 +197,41 @@ export default function PrivacyPanel({ status }: { status: TvStatus }) {
       {rooted && (
         <>
           <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-medium text-neutral-300">Privacy ops</h2>
+              <button
+                onClick={refresh}
+                disabled={refreshing}
+                className="flex items-center gap-1.5 rounded-lg border border-neutral-700 px-2.5 py-1 text-xs text-neutral-400 hover:bg-neutral-800 disabled:opacity-40"
+                title="Re-check root channel and op status"
+              >
+                <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} /> Refresh
+              </button>
+            </div>
+            <p className="text-[11px] text-neutral-600">Ops apply via bind-mounts — they last until TV reboot. Green = live right now.</p>
             {OPS.map((op) => (
               <div key={op.id} className="flex items-center gap-3 rounded-xl border border-neutral-800 p-3">
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{op.label}</div>
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    {op.label}
+                    {applied[op.id] === true && (
+                      <span className="flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                        <Check size={10} /> applied
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-neutral-500">{op.desc}</div>
                   {out[op.id] && <div className="mt-1 font-mono text-[11px] text-neutral-500">{out[op.id]}</div>}
                 </div>
-                <button onClick={() => run(op.id, op.cmd)} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium hover:bg-neutral-800">
-                  Apply
-                </button>
+                {applied[op.id] ? (
+                  <button onClick={() => run(op.id, op.undo)} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200">
+                    Revert
+                  </button>
+                ) : (
+                  <button onClick={() => run(op.id, op.cmd)} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium hover:bg-neutral-800">
+                    Apply
+                  </button>
+                )}
               </div>
             ))}
           </section>
