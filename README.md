@@ -29,7 +29,7 @@ no Developer Mode and no USB stick.
 |---|---|
 | ![Dashboard](img/screen/0001.png) | ![Apps](img/screen/0002.png) |
 | ![Remote](img/screen/0003.png) | ![Privacy & Root](img/screen/0004.png) |
-| ![Glasshouse](img/screen/0005.png) | |
+| ![Glasshouse](img/screen/0005.png) | ![Glasshouse dashboard](img/screen/0006.png) |
 
 ## Features
 
