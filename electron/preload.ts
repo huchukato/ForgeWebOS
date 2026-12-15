@@ -56,6 +56,7 @@ const tv = {
   ghStatus: () => ipcRenderer.invoke("gh:status"),
   ghInstall: () => ipcRenderer.invoke("gh:install"),
   ghOpen: () => ipcRenderer.invoke("gh:open"),
+  ghLatest: () => ipcRenderer.invoke("gh:latest"),
   ghUninstall: () => ipcRenderer.invoke("gh:uninstall"),
   onGhLog: (h: (line: string) => void) => {
     const l = (_e: unknown, line: string) => h(line);

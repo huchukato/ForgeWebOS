@@ -8,13 +8,18 @@ interface GhStatus { installed: boolean; running: boolean; tvApp: boolean; versi
 
 export default function GlasshousePanel({ status, host }: { status: TvStatus; host: string }) {
   const [gh, setGh] = useState<GhStatus | null>(null);
+  const [latest, setLatest] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [embed, setEmbed] = useState(true);
   const rooted = !!status.ssh?.connected;
   const url = host ? `http://${host}:8080/` : "";
+  const outdated = !!gh?.version && !!latest && gh.version.replace(/^v/, "") !== latest.replace(/^v/, "");
 
-  const refresh = () => { if (rooted) api.ghStatus().then(setGh).catch(() => setGh(null)); };
+  const refresh = () => {
+    if (rooted) api.ghStatus().then(setGh).catch(() => setGh(null));
+    api.ghLatest().then((l) => setLatest(l.tag)).catch(() => {});
+  };
   useEffect(() => { refresh(); }, [rooted]);
   useEffect(() => api.onGhLog((line) => setLog((l) => [...l, line])), []);
 
@@ -73,12 +78,19 @@ export default function GlasshousePanel({ status, host }: { status: TvStatus; ho
               {gh.running && <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-400">server running</span>}
               {gh.tvApp && <span className="rounded bg-neutral-800 px-2 py-0.5 text-neutral-400">TV app on Home</span>}
               {gh.version && <span className="text-neutral-600">v{gh.version}</span>}
+              {outdated && <span className="rounded bg-amber-500/15 px-2 py-0.5 font-medium text-amber-400">update available — v{latest?.replace(/^v/, "")}</span>}
             </div>
             <div className="flex gap-2">
               <button onClick={() => setEmbed(true)} disabled={!url}
                 className="flex items-center gap-1.5 rounded-lg bg-[#cc5c52] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#e06b52] disabled:opacity-40">
                 <Globe size={13} /> Open dashboard
               </button>
+              {outdated && (
+                <button onClick={() => run(() => api.ghInstall())} disabled={busy}
+                  className="flex items-center gap-1.5 rounded-lg border border-[#cc5c52]/60 px-3 py-1.5 text-xs font-medium text-[#cc5c52] hover:bg-[#cc5c52]/10 disabled:opacity-40">
+                  Update to v{latest?.replace(/^v/, "")}
+                </button>
+              )}
               <button onClick={() => run(() => api.ghUninstall())} disabled={busy}
                 className="flex items-center gap-1.5 rounded-lg border border-neutral-700 px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200 disabled:opacity-40">
                 <Trash2 size={13} /> Uninstall

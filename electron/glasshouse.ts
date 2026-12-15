@@ -67,14 +67,14 @@ export const glasshouseStatus = async (exec: ShellExec) => {
     `echo I:$(test -f ${SERVER_DIR}/tvweb.js && echo yes || echo no)` +
     ` R:$(pgrep -f 'node.*tvweb' >/dev/null && echo yes || echo no)` +
     ` A:$(ls /media/cryptofs/apps/usr/palm/applications/${APP_ID} >/dev/null 2>&1 && echo yes || echo no)` +
-    ` V:$(cat ${SERVER_DIR}/VERSION 2>/dev/null || echo -)`,
+    ` V:$(grep -o "TVWEB_VERSION = '[^']*'" ${SERVER_DIR}/tvweb.js 2>/dev/null | cut -d"'" -f2)`,
   ).catch(() => null);
   const m = r?.stdout.match(/I:(\S+) R:(\S+) A:(\S+) V:(\S*)/);
   return {
     installed: m?.[1] === "yes",
     running: m?.[2] === "yes",
     tvApp: m?.[3] === "yes",
-    version: m?.[4] && m[4] !== "-" ? m[4] : undefined,
+    version: m?.[4] || undefined,
   };
 };
 

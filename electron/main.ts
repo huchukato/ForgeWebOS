@@ -9,7 +9,7 @@ import { discoverTvs, probePort } from "./discover.js";
 import { TvSsh } from "./ssh.js";
 import { TvTelnet } from "./telnet.js";
 import { runSlopbro } from "./slopbro.js";
-import { glasshouseStatus, installGlasshouse, openGlasshouse, uninstallGlasshouse } from "./glasshouse.js";
+import { glasshouseStatus, installGlasshouse, latestGlasshouse, openGlasshouse, uninstallGlasshouse } from "./glasshouse.js";
 import type { Settings, TvStatus } from "../src/shared/types.js";
 
 const SETTINGS_PATH = path.join(app.getPath("userData"), "settings.json");
@@ -189,6 +189,7 @@ app.whenReady().then(() => {
     return installGlasshouse(settings.host, shellExec, (line) => win?.webContents.send("tv:ghLog", line));
   });
   ipcMain.handle("gh:open", () => { if (!settings.host) throw new Error("not connected"); openGlasshouse(settings.host); return true; });
+  ipcMain.handle("gh:latest", () => latestGlasshouse());
   ipcMain.handle("gh:uninstall", async () => {
     if (!status.ssh?.connected) throw new Error("root channel not connected");
     return uninstallGlasshouse(shellExec, (line) => win?.webContents.send("tv:ghLog", line));
