@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Toolchain refresh** — Vite 8 (Rolldown) + @vitejs/plugin-react 6, Electron 45.8.2, ws 8.23.4, lucide-react 1.95; clears the open Vite 5 advisories
+
 ## 0.2.0
 
 - **Glasshouse integration** — install the [Glasshouse](https://github.com/rorygallagher2024/glasshouse) server (MIT) on the rooted TV from its upstream release IPK, pushed over the root shell as a base64 bundle; embedded dashboard webview with reload, status (installed/running/version) and uninstall

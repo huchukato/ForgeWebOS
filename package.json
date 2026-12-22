@@ -1,9 +1,12 @@
 {
   "name": "forgewebos",
-  "version": "0.2.0",
-  "description": "Desktop manager for LG webOS TVs — remote, apps, privacy and debloat for rooted sets",
+  "version": "0.2.1",
+  "description": "Desktop manager for LG webOS TVs \u2014 remote, apps, privacy and debloat for rooted sets",
   "main": "dist-electron/electron/main.js",
-  "author": { "name": "huchukato", "email": "huchukato@users.noreply.github.com" },
+  "author": {
+    "name": "huchukato",
+    "email": "huchukato@users.noreply.github.com"
+  },
   "license": "MIT",
   "scripts": {
     "dev": "vite",
@@ -27,13 +30,13 @@
     "@types/react-dom": "^18.3.1",
     "@types/ssh2": "^1.15.4",
     "@types/ws": "^8.5.10",
-    "@vitejs/plugin-react": "^4.3.3",
+    "@vitejs/plugin-react": "^6.4.0",
     "cross-env": "^7.0.3",
     "electron": "^45.7.0",
     "electron-builder": "^26.15.3",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.6.3",
-    "vite": "^5.4.10"
+    "vite": "^8.4.5"
   },
   "build": {
     "appId": "com.huchukato.forgewebos",
@@ -47,7 +50,10 @@
       "package.json"
     ],
     "extraResources": [
-      { "from": "payload", "to": "payload" }
+      {
+        "from": "payload",
+        "to": "payload"
+      }
     ],
     "afterPack": "build/afterPack.js",
     "mac": {
